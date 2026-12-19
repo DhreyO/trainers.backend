@@ -23,19 +23,19 @@ Single AZ is accepted: an AZ outage means a restore into another AZ, within the 
 
 | Item | Value |
 |---|---|
-| Snapshot of `trainers-db1` | Created **12 June 2026, 15:48 (UTC+1)**, not a copy (source region N/A) |
+| Snapshot of `trainers-db1` | Created **12 June 2026, 15:48 (UTC+1)**, not a copy (source region N/A). **Stale:** taken before the October work, so it predates the `orders` table and later stock changes. Do not rely on it |
 | Instance creation time | 12 June 2026, 15:34 (UTC+1) |
 | Encryption | Enabled |
 | Automated backup retention | **1 day** (risk R7: raise to 7) |
 | Backup window | 22:45–23:15 UTC |
 
-So a snapshot exists to restore from, but **no restore from it is confirmed**. The backup window also runs into the 23:00 nightly stop, and RDS takes no automated backup while stopped, so daily backups may often be skipped. TODO (owner to confirm): check the latest restorable time in the console, and move the window earlier (e.g. 21:00–21:30 UTC) if it is old.
+So the only manual snapshot is **old and not a usable recovery point**, and no restore has been confirmed. The runbook therefore starts by taking a fresh snapshot. The backup window also runs into the 23:00 nightly stop, and RDS takes no automated backup while stopped, so daily backups may often be skipped. TODO (owner to confirm): check the latest restorable time in the console, and move the window earlier (e.g. 21:00–21:30 UTC) if it is old.
 
 **Status of the restore test:** not yet done. Run the [runbook](#3-runbook-restore-the-database-from-a-snapshot) once, then fill in:
 
 | Item | Result |
 |---|---|
-| Snapshot used | (not yet run): the 12 Jun 2026 snapshot, or a fresh one |
+| Snapshot used | (not yet run): a fresh snapshot from runbook step 1 |
 | Date of restore | (not yet run) |
 | Instance settings after restore | Expected: `db.t4g.micro`, Single-AZ, 20 GB gp3, Public access **No**, RDS security group only |
 | Time from "Restore" to `Available` | (not yet run) |
@@ -51,9 +51,15 @@ So a snapshot exists to restore from, but **no restore from it is confirmed**. T
 
 **Use when:** returning from a long break, or the DB is lost or corrupted. **Needs:** AWS console or CLI with RDS rights, region eu-west-2.
 
-1. **Stop traffic:** `./scripts/aws-stop.sh` (or confirm EC2 is stopped) so nothing writes during the restore.
-2. **If the old instance still exists** (corruption case): rename it (`trainers-db1-old`) so the identifier is free. Do not delete it until step 7 passes.
-3. **Restore:** RDS → Snapshots → pick the latest → **Restore**. Or:
+1. **Note the data, then stop traffic:** while the site is up, note how many trainers `GET /products` returns and their stock. Then stop EC2 (EC2 → Stop, or `aws ec2 stop-instances`) so nothing writes. Leave RDS running for step 2.
+2. **Take a fresh manual snapshot** (skip only if the DB is already gone):
+   ```bash
+   aws rds create-db-snapshot --db-instance-identifier trainers-db1 \
+     --db-snapshot-identifier trainers-db1-manual-$(date +%Y%m%d-%H%M)
+   aws rds wait db-snapshot-available --db-snapshot-identifier trainers-db1-manual-<...>
+   ```
+3. **If the old instance still exists** (corruption case): rename it (`trainers-db1-old`) so the identifier is free. Do not delete it until step 7 passes.
+4. **Restore:** RDS → Snapshots → pick the snapshot from step 2 (if the DB was already gone, the newest snapshot; never the stale June 2026 one) → **Restore**. Or:
    ```bash
    aws rds restore-db-instance-from-db-snapshot \
      --db-instance-identifier trainers-db1 \
@@ -63,10 +69,10 @@ So a snapshot exists to restore from, but **no restore from it is confirmed**. T
    aws rds wait db-instance-available --db-instance-identifier trainers-db1
    ```
    For a point-in-time restore instead, use `restore-db-instance-to-point-in-time` with the same options.
-4. **Check the settings:** Public access = **No**; security group = the RDS SG only; backup retention 1 day; encryption as before.
-5. **Start the app:** `./scripts/aws-start.sh`. The endpoint is unchanged, so no `.env` edit.
-6. **Verify:** `https://<id>.cloudfront.net/health` returns `{"status":"ok","db":"ok"}`; the site lists the trainers; one test order succeeds and lowers stock.
-7. **Clean up and record:** delete `trainers-db1-old` (if any) and old manual snapshots you no longer need; write the date and timings in section 2.
+5. **Check the settings:** Public access = **No**; security group = the RDS SG only; backup retention as before (7 days once R7 is fixed); encryption enabled.
+6. **Start the app:** `./scripts/aws-start.sh`. The endpoint is unchanged, so no `.env` edit.
+7. **Verify:** `https://<id>.cloudfront.net/health` returns `{"status":"ok","db":"ok"}`; trainers and stock match step 1; one test order succeeds and lowers stock.
+8. **Clean up and record:** delete `trainers-db1-old` (if any) and stale manual snapshots such as the June 2026 one; write the date and timings in section 2.
 
 **If it fails:** `/health` returns `db: <error>` → check the RDS SG allows 3306 from the EC2 SG, then the DB user and password (Parameter Store `/trainersdb1/dev/db-password`). 502 from CloudFront → Node isn't running: Session Manager → `pm2 status`, `pm2 logs trainers`.
 
