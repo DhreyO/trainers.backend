@@ -22,7 +22,7 @@
 | **D**enial of service | Request flood exhausts the single EC2 or the DB pool | ① | CloudFront (AWS Shield Standard), rate limiting, pool of 10 connections | No WAF, single instance, no autoscaling: accepted for a demo |
 | **D**enial of service | Runaway bill (denial of wallet) | ⑤ | Budgets £10/month alert; nightly 23:00 stop of EC2 + RDS | Alert only, no automatic action beyond the nightly stop |
 | **E**levation of privilege | Compromised app process uses the instance role to do more | ④ | Role allows only `ssm:GetParameter` on one parameter, `kms:Decrypt` via SSM, plus `AmazonSSMManagedInstanceCore` | OS patching is manual (R7) |
-| **E**levation of privilege | Stolen operator credentials take over the account | ⑤ | `aws login` (temporary credentials, no access keys on disk); no SSH port | TODO (owner to confirm): MFA on the root and IAM sign-in users (R8) |
+| **E**levation of privilege | Stolen operator credentials take over the account | ⑤ | MFA on the root user; `aws login` (temporary credentials, no access keys on disk); no SSH port | MFA on other sign-in users not yet confirmed. TODO (owner to confirm) (R8) |
 
 ## Security requirements that come out of this
 

@@ -17,7 +17,7 @@ This README is also the project's **technical design document** (standard 10). I
 | [Data-flow diagram](docs/data-flow.md) | Data classes, flows, encryption, who can read what | 6 |
 | [Threat model (STRIDE)](docs/threat-model.md) | Threats per trust boundary and the security requirements they lead to | 8 |
 | [Risk register](docs/risk-register.md) | 8 scored risks with controls and planned treatment | 9 |
-| [Operational resilience](docs/resilience.md) | RTO/RPO, the RDS snapshot/restore write-up, restore runbook | 11 |
+| [Operational resilience](docs/resilience.md) | RTO/RPO, the RDS restore test plan, restore runbook | 11 |
 | [Learning notes and build guide](LESSONS.md) | How each part works, step-by-step build, debugging method | 10 |
 
 ---
@@ -39,7 +39,7 @@ This README is also the project's **technical design document** (standard 10). I
 | Security | One public HTTPS entry; no public DB; no secrets in code or on disk | CloudFront, SG rules, Parameter Store ([threat model](docs/threat-model.md)) |
 | Cost | Under the £10/month budget; ~$3–5 at a few hours' use a week | Stop when idle, nightly 23:00 stop, Budgets alert |
 | Availability | Demo use only: up when I start it; single AZ accepted | `aws-start.sh`, `/health`, pm2 auto-restart |
-| Recovery | RTO ≤ 20 min from stopped, ≤ 45 min from snapshot; RPO ≤ 5 min while running | [Resilience](docs/resilience.md) (TODO owner to confirm the measured restore time) |
+| Recovery | RTO ≤ 20 min from stopped, ≤ 45 min from snapshot; RPO ≤ 5 min while running | [Resilience](docs/resilience.md) (snapshot-restore time is a target until the first timed restore) |
 | Correctness | No overselling under concurrent orders | DB transaction with row locks |
 | Operability | Start, stop and deploy with one command each; no SSH | `scripts/`, Session Manager |
 
@@ -101,7 +101,7 @@ Data is classified as public (catalogue), internal (orders, logs) or secret (DB 
 A STRIDE pass over each trust boundary is in the [threat model](docs/threat-model.md). The open items are scored in the [risk register](docs/risk-register.md); the medium ones are unverified encryption at rest (R4), a weak audit trail (R5), the hand-built single EC2 (R7) and account compromise (R8).
 
 ### Resilience and operations
-RDS automated backups (1-day retention) give point-in-time restore while running. For breaks over 7 days the DB is snapshotted, deleted and restored with the same identifier, so the endpoint doesn't change. Recovery targets and the step-by-step restore are in [operational resilience](docs/resilience.md).
+RDS automated backups (1-day retention) give point-in-time restore while running. For breaks over 7 days the plan is to snapshot, delete and restore with the same identifier, so the endpoint doesn't change; a timed restore test is still to be done. Recovery targets and the step-by-step restore are in [operational resilience](docs/resilience.md).
 
 ### Trade-offs / what I'd do for production
 | Now (demo) | Production |
