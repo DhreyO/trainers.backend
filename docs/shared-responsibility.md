@@ -29,7 +29,7 @@ How the split falls depends on the service model:
 | Identity and access (IAM) | **Me** (instance role, Session Manager instead of SSH) | **Me** (DB users, master password) | **Me** (bucket policies) | **Me** (who can edit the distribution) | **Me** (only the EC2 role can read one parameter) |
 | Encryption in transit | **Me** (HTTP from CloudFront today; see gaps) | **Me** (TLS from the app to RDS; see gaps) | AWS provides HTTPS; I choose to require it | **Me** (redirect HTTP → HTTPS for viewers) | AWS (HTTPS API) |
 | Encryption at rest | **Me** (EBS encryption setting) | **Me** (RDS encryption: enabled ✅) | Shared: AWS encrypts by default (SSE-S3) | n/a | Shared: AWS KMS; I choose SecureString |
-| Backups and recovery | **Me** (no AMI/EBS snapshots yet) | Shared: AWS runs automated backups; I set retention (1 day) and test restores | Shared: AWS durability; I decide on versioning | n/a | AWS |
+| Backups and recovery | **Me** (no AMI/EBS snapshots yet) | Shared: AWS runs automated backups; I set retention (7 days) and test restores | Shared: AWS durability; I decide on versioning | n/a | AWS |
 | Logging and monitoring | **Me** (pm2 logs today; CloudWatch planned) | **Me** (choose which logs to enable) | **Me** (access logs off) | **Me** (standard logs off) | **Me** (CloudTrail records reads) |
 | My data (products, orders) | **Me** | **Me** | **Me** | **Me** | **Me** |
 

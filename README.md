@@ -101,7 +101,7 @@ Data is classified as public (catalogue), internal (orders, logs) or secret (DB 
 A STRIDE pass over each trust boundary is in the [threat model](docs/threat-model.md). The open items are scored in the [risk register](docs/risk-register.md); the medium ones are a weak audit trail (R5), thin backups and a hand-built single EC2 (R7), and account compromise (R8).
 
 ### Resilience and operations
-RDS automated backups (1-day retention) give point-in-time restore while running. For breaks over 7 days the plan is to snapshot, delete and restore with the same identifier, so the endpoint doesn't change; a timed restore test is still to be done. Recovery targets and the step-by-step restore are in [operational resilience](docs/resilience.md).
+RDS automated backups (7-day retention, latest manual snapshot `trainers-db-s1` on 19 Dec 2026) give point-in-time restore while running. For breaks over 7 days the plan is to snapshot, delete and restore with the same identifier, so the endpoint doesn't change; a timed restore test is still to be done. Recovery targets and the step-by-step restore are in [operational resilience](docs/resilience.md).
 
 ### Trade-offs / what I'd do for production
 | Now (demo) | Production |
