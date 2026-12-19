@@ -98,7 +98,7 @@ This README is also the project's **technical design document** (standard 10). I
 Data is classified as public (catalogue), internal (orders, logs) or secret (DB password, admin key). Viewers use HTTPS only and the DB password is fetched over HTTPS with the instance role. Two internal hops are not yet encrypted (CloudFront → EC2, EC2 → RDS). Details: [data-flow diagram](docs/data-flow.md).
 
 ### Threats and risks
-A STRIDE pass over each trust boundary is in the [threat model](docs/threat-model.md). The open items are scored in the [risk register](docs/risk-register.md); the medium ones are unverified encryption at rest (R4), a weak audit trail (R5), the hand-built single EC2 (R7) and account compromise (R8).
+A STRIDE pass over each trust boundary is in the [threat model](docs/threat-model.md). The open items are scored in the [risk register](docs/risk-register.md); the medium ones are a weak audit trail (R5), thin backups and a hand-built single EC2 (R7), and account compromise (R8).
 
 ### Resilience and operations
 RDS automated backups (1-day retention) give point-in-time restore while running. For breaks over 7 days the plan is to snapshot, delete and restore with the same identifier, so the endpoint doesn't change; a timed restore test is still to be done. Recovery targets and the step-by-step restore are in [operational resilience](docs/resilience.md).

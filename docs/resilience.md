@@ -10,7 +10,7 @@
 |---|---|---|---|
 | **RTO** from a normal stop | ≤ 20 min | `scripts/aws-start.sh`: RDS start (5–10 min) → EC2 → re-point CloudFront (a few min) → `/health` | Script timings in the repo |
 | **RTO** from a deleted DB (snapshot restore) | ≤ 45 min | Runbook below | Target only: not yet measured (section 2) |
-| **RPO** while running | ≤ 5 min | RDS automated backups allow point-in-time restore within the retention window (1 day) | AWS documented behaviour; retention from `NEXT_STEPS.md` |
+| **RPO** while running | ≤ 5 min | RDS automated backups allow point-in-time restore within the retention window, which is only **1 day** (risk R7) | AWS documented behaviour; retention confirmed in the console |
 | **RPO** across a long break | 0 | The final snapshot is taken after the app is stopped, so nothing changes after it | |
 
 Single AZ is accepted: an AZ outage means a restore into another AZ, within the snapshot-restore RTO.
@@ -19,12 +19,24 @@ Single AZ is accepted: an AZ outage means a restore into another AZ, within the 
 
 **Why:** a stopped RDS instance starts again on its own after 7 days and bills until it's stopped again. For a long break, a snapshot costs only storage: the DB is snapshotted, deleted, and later restored **with the same identifier** (`trainers-db1`). The same identifier gives the same endpoint, so `.env` on EC2 and the app need no change. Until it has been done once and timed, the snapshot-restore RTO above is a target, not a measured result.
 
-**Status:** not yet done (or not recorded). Run the [runbook](#3-runbook-restore-the-database-from-a-snapshot) once, then fill in:
+**What exists today (from the RDS console, Dec 2026):**
+
+| Item | Value |
+|---|---|
+| Snapshot of `trainers-db1` | Created **12 June 2026, 15:48 (UTC+1)**, not a copy (source region N/A) |
+| Instance creation time | 12 June 2026, 15:34 (UTC+1) |
+| Encryption | Enabled |
+| Automated backup retention | **1 day** (risk R7: raise to 7) |
+| Backup window | 22:45–23:15 UTC |
+
+So a snapshot exists to restore from, but **no restore from it is confirmed**. The backup window also runs into the 23:00 nightly stop, and RDS takes no automated backup while stopped, so daily backups may often be skipped. TODO (owner to confirm): check the latest restorable time in the console, and move the window earlier (e.g. 21:00–21:30 UTC) if it is old.
+
+**Status of the restore test:** not yet done. Run the [runbook](#3-runbook-restore-the-database-from-a-snapshot) once, then fill in:
 
 | Item | Result |
 |---|---|
-| Date of snapshot / of restore | (not yet run) |
-| Snapshot name | (not yet run), e.g. `trainers-db1-final-<date>` |
+| Snapshot used | (not yet run): the 12 Jun 2026 snapshot, or a fresh one |
+| Date of restore | (not yet run) |
 | Instance settings after restore | Expected: `db.t4g.micro`, Single-AZ, 20 GB gp3, Public access **No**, RDS security group only |
 | Time from "Restore" to `Available` | (not yet run) |
 | Time to `/health` = `{"status":"ok","db":"ok"}` through CloudFront | (not yet run) |

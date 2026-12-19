@@ -36,7 +36,7 @@ flowchart LR
         IMG[(S3 images bucket<br/>PUBLIC data<br/>public bucket<br/>SSE-S3 at rest)]
         subgraph VPC[VPC]
             EC2[EC2: Nginx → Node API<br/>INTERNAL logs on disk<br/>SECRET admin key in .env]
-            RDS[(RDS MySQL<br/>PUBLIC products<br/>INTERNAL orders<br/>encryption at rest: verify)]
+            RDS[(RDS MySQL<br/>PUBLIC products<br/>INTERNAL orders<br/>encrypted at rest ✅)]
         end
         SSM[(Parameter Store<br/>SECRET DB password<br/>KMS-encrypted)]
     end
@@ -72,8 +72,8 @@ flowchart LR
 |---|---|---|---|
 | S3 site bucket | Public | ✅ SSE-S3 (AWS default since 2023) | CloudFront (OAC) only |
 | S3 images bucket | Public | ✅ SSE-S3 | Anyone (public) |
-| RDS MySQL | Public + Internal | **Verify:** RDS → Configuration → Encryption | The app's DB user; master user |
-| RDS automated backups / snapshots | Public + Internal | Same as the DB | AWS account users with RDS permissions |
+| RDS MySQL | Public + Internal | ✅ Enabled (confirmed Dec 2026) | The app's DB user; master user |
+| RDS automated backups / snapshots | Public + Internal | ✅ Encrypted, same as the DB | AWS account users with RDS permissions |
 | Parameter Store | Secret | ✅ KMS (`aws/ssm` key) | EC2 role (one parameter); account admins |
 | EC2 disk (EBS) | Internal logs, `.env` with admin key | **Verify:** EC2 → Volumes → Encryption | Anyone with Session Manager access |
 
@@ -96,7 +96,7 @@ flowchart LR
 2. **Flow 5 → TLS:** `ssl: { ca: <RDS CA bundle> }` in the mysql2 pool, and `require_secure_transport=ON` in the RDS parameter group.
 3. **Flow 3 → private:** move images behind CloudFront + OAC, block public access.
 4. **`ADMIN_KEY` → Parameter Store**, like the DB password, so no secret sits on disk.
-5. **Verify RDS and EBS encryption at rest**; if off, re-create from an encrypted snapshot.
+5. **Verify EBS encryption at rest** (RDS confirmed encrypted); if off, re-create the volume from an encrypted snapshot.
 6. **CloudTrail alarms** for snapshot sharing and unusual `GetParameter` calls (standard 7).
 
 ---
