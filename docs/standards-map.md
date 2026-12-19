@@ -16,5 +16,5 @@ How the Trainers Store project maps to 12 enterprise cloud engineering standards
 | 8 | Secure-by-Design delivery | ✅ | [Threat model (STRIDE) and security requirements](threat-model.md) |
 | 9 | Risk and control assessment | ✅ | [Risk register](risk-register.md): 8 scored risks with controls and treatment |
 | 10 | Architecture documentation | ✅ | [README](../README.md) as the design document: context, requirements, architecture, decisions, trade-offs, links to every document |
-| 11 | Operational resilience | 🟡 | [RTO/RPO, snapshot/restore write-up and restore runbook](resilience.md), `/health` check. Open: record the measured restore time (TODO in that document) |
+| 11 | Operational resilience | 🟡 | [RTO/RPO, restore test plan and restore runbook](resilience.md), `/health` check. Open: run and time the first restore |
 | 12 | Controlled change and evidence | 🟡 | Git history, pull requests, deploy scripts. Planned: Terraform, GitHub Actions with security scan, rollback steps |

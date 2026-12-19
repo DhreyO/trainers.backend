@@ -2,36 +2,38 @@
 
 **Standard 11: Operational resilience**
 
-> The repo records the snapshot → delete → restore process as the plan for breaks longer than 7 days ([README](../README.md#cost-35month-when-used-a-few-hours-a-week), [LESSONS](../LESSONS.md#lesson-6-cost-thinking-finops)), but not the details of the run itself. Every value marked **TODO** below is for the owner to fill in from the console or their notes.
+> The snapshot → delete → restore process is the plan for breaks longer than 7 days ([README](../README.md#cost-35month-when-used-a-few-hours-a-week), [LESSONS](../LESSONS.md#lesson-6-cost-thinking-finops)). **A restore has not been confirmed as done**, so section 2 is a test plan with blank results, to be filled in after the first timed restore.
 
 ## 1. Recovery objectives
 
 | | Target | How it's met | Basis |
 |---|---|---|---|
 | **RTO** from a normal stop | ≤ 20 min | `scripts/aws-start.sh`: RDS start (5–10 min) → EC2 → re-point CloudFront (a few min) → `/health` | Script timings in the repo |
-| **RTO** from a deleted DB (snapshot restore) | ≤ 45 min | Runbook below | TODO (owner to confirm): measured time from the restore |
+| **RTO** from a deleted DB (snapshot restore) | ≤ 45 min | Runbook below | Target only: not yet measured (section 2) |
 | **RPO** while running | ≤ 5 min | RDS automated backups allow point-in-time restore within the retention window (1 day) | AWS documented behaviour; retention from `NEXT_STEPS.md` |
 | **RPO** across a long break | 0 | The final snapshot is taken after the app is stopped, so nothing changes after it | |
 
 Single AZ is accepted: an AZ outage means a restore into another AZ, within the snapshot-restore RTO.
 
-## 2. Write-up: the RDS snapshot and restore
+## 2. Restore test: plan and record
 
-**Why:** a stopped RDS instance starts again on its own after 7 days and bills until it's stopped again. For a long break, a snapshot costs only storage, so the DB was snapshotted, deleted, and later restored **with the same identifier** (`trainers-db1`). The same identifier gives the same endpoint, so `.env` on EC2 and the app need no change.
+**Why:** a stopped RDS instance starts again on its own after 7 days and bills until it's stopped again. For a long break, a snapshot costs only storage: the DB is snapshotted, deleted, and later restored **with the same identifier** (`trainers-db1`). The same identifier gives the same endpoint, so `.env` on EC2 and the app need no change. Until it has been done once and timed, the snapshot-restore RTO above is a target, not a measured result.
 
-| Item | Value |
+**Status:** not yet done (or not recorded). Run the [runbook](#3-runbook-restore-the-database-from-a-snapshot) once, then fill in:
+
+| Item | Result |
 |---|---|
-| Date of snapshot / of restore | TODO (owner to confirm) |
-| Snapshot name | TODO (owner to confirm), e.g. `trainers-db1-final-<date>` |
-| Instance settings restored | `db.t4g.micro`, Single-AZ, 20 GB gp3, Public access **No**, RDS security group (3306 from EC2 SG only). TODO (owner to confirm): that these were chosen on restore |
-| Time from "Restore" to `Available` | TODO (owner to confirm) |
-| Time to `/health` = `{"status":"ok","db":"ok"}` through CloudFront | TODO (owner to confirm) |
-| Data check | TODO (owner to confirm): product count matched (8 seeded trainers) and earlier orders were present |
-| Issues hit | TODO (owner to confirm) |
+| Date of snapshot / of restore | (not yet run) |
+| Snapshot name | (not yet run), e.g. `trainers-db1-final-<date>` |
+| Instance settings after restore | Expected: `db.t4g.micro`, Single-AZ, 20 GB gp3, Public access **No**, RDS security group only |
+| Time from "Restore" to `Available` | (not yet run) |
+| Time to `/health` = `{"status":"ok","db":"ok"}` through CloudFront | (not yet run) |
+| Data check | Expected: same product count as before, earlier orders present |
+| Issues hit | (not yet run) |
 
-**What it proves:** the database can be rebuilt from a backup in a known time, with the data intact and the network locks (private, SG-only) back in place. It also shows the cost trade-off works: near-zero idle cost for a few minutes' restore.
+**What a passing test proves:** the database can be rebuilt from a backup in a known time, with the data intact and the network locks (private, SG-only) back in place, at near-zero idle cost.
 
-**Lessons to check against:** a restore does **not** reuse the old instance's settings automatically. The restore can pick the VPC's *default* security group unless you choose one, so the security group and Public access must be checked by hand every time.
+**Watch for:** a restore does **not** reuse the old instance's settings automatically. The restore can pick the VPC's *default* security group unless you choose one, so the security group and Public access must be checked by hand every time.
 
 ## 3. Runbook: restore the database from a snapshot
 
