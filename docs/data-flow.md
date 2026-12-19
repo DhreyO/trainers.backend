@@ -75,7 +75,7 @@ flowchart LR
 | RDS MySQL | Public + Internal | ✅ Enabled (confirmed Dec 2026) | The app's DB user; master user |
 | RDS automated backups / snapshots | Public + Internal | ✅ Encrypted, same as the DB | AWS account users with RDS permissions |
 | Parameter Store | Secret | ✅ KMS (`aws/ssm` key) | EC2 role (one parameter); account admins |
-| EC2 disk (EBS) | Internal logs, `.env` with admin key | **Verify:** EC2 → Volumes → Encryption | Anyone with Session Manager access |
+| EC2 disk (EBS) | Internal logs, `.env` with admin key | ⚠ **Not encrypted** (root volume, confirmed Dec 2026) | Anyone with Session Manager access |
 
 ---
 
@@ -96,7 +96,7 @@ flowchart LR
 2. **Flow 5 → TLS:** `ssl: { ca: <RDS CA bundle> }` in the mysql2 pool, and `require_secure_transport=ON` in the RDS parameter group.
 3. **Flow 3 → private:** move images behind CloudFront + OAC, block public access.
 4. **`ADMIN_KEY` → Parameter Store**, like the DB password, so no secret sits on disk.
-5. **Verify EBS encryption at rest** (RDS confirmed encrypted); if off, re-create the volume from an encrypted snapshot.
+5. **Encrypt EBS** (RDS is already encrypted; the EC2 root volume is not): turn on EBS encryption by default for the region, and build the replacement server with encrypted volumes in Terraform.
 6. **CloudTrail alarms** for snapshot sharing and unusual `GetParameter` calls (standard 7).
 
 ---
