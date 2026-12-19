@@ -28,7 +28,7 @@ How the split falls depends on the service model:
 | Network access rules | **Me** (security group: port 80 from the CloudFront prefix list only) | **Me** (3306 from the EC2 security group only, `Public access = No`) | **Me** (Block Public Access on the site bucket, OAC policy) | **Me** (behaviours, HTTPS redirect, origins) | **Me** (IAM policy) |
 | Identity and access (IAM) | **Me** (instance role, Session Manager instead of SSH) | **Me** (DB users, master password) | **Me** (bucket policies) | **Me** (who can edit the distribution) | **Me** (only the EC2 role can read one parameter) |
 | Encryption in transit | **Me** (HTTP from CloudFront today; see gaps) | **Me** (TLS from the app to RDS; see gaps) | AWS provides HTTPS; I choose to require it | **Me** (redirect HTTP → HTTPS for viewers) | AWS (HTTPS API) |
-| Encryption at rest | **Me** (EBS encryption setting) | **Me** (RDS encryption setting; verify) | Shared: AWS encrypts by default (SSE-S3) | n/a | Shared: AWS KMS; I choose SecureString |
+| Encryption at rest | **Me** (EBS encryption setting) | **Me** (RDS encryption: enabled ✅) | Shared: AWS encrypts by default (SSE-S3) | n/a | Shared: AWS KMS; I choose SecureString |
 | Backups and recovery | **Me** (no AMI/EBS snapshots yet) | Shared: AWS runs automated backups; I set retention (1 day) and test restores | Shared: AWS durability; I decide on versioning | n/a | AWS |
 | Logging and monitoring | **Me** (pm2 logs today; CloudWatch planned) | **Me** (choose which logs to enable) | **Me** (access logs off) | **Me** (standard logs off) | **Me** (CloudTrail records reads) |
 | My data (products, orders) | **Me** | **Me** | **Me** | **Me** | **Me** |
@@ -47,7 +47,7 @@ How the split falls depends on the service model:
 | 4 | **EC2 OS patching is manual** | Unpatched OS = known vulnerabilities | SSM Patch Manager with a weekly patch baseline | 11 |
 | 5 | **No EC2 backups** (AMI/EBS snapshots) | Rebuilding the server is slow and manual | Terraform to rebuild + AWS Backup plan | 11, 12 |
 | 6 | **Logs only on the instance** (pm2) | Lost if the instance is replaced; no alerts | CloudWatch Logs agent, alarms, CloudTrail trail | 7 |
-| 7 | **RDS encryption at rest**: verify | Can only be set when the DB is created | Check RDS → Configuration → Encryption; if off, encrypted snapshot → restore | 6 |
+| 7 | **Encryption at rest**: RDS confirmed enabled; EBS still to check | Can only be set when the DB or volume is created | Check EC2 → Volumes → Encryption; if off, encrypted snapshot → new volume | 6 |
 | 8 | `CORS_ORIGIN` defaults to `*` | Any website could call the API from a browser | Set to the CloudFront domain (same-origin now, so CORS can be tightened) | 8 |
 
 ---
