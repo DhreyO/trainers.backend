@@ -5,7 +5,7 @@
 Each risk comes from the [shared-responsibility gaps](shared-responsibility.md#what-this-matrix-showed-me-gaps-i-own), the [data-flow review](data-flow.md#6-improvements-feed-into-the-risk-register) or the [threat model](threat-model.md). Owner of every row: me (single-person project).
 
 **Scoring:** Likelihood (L) and Impact (I) from 1 (low) to 3 (high); **Rating = L × I** (1–2 low, 3–4 medium, 6–9 high). Impact is judged for a demo shop with no personal data; real customers would raise most impacts.
-> TODO (owner to confirm): the L and I scores are a first proposal written from the repo, not agreed scores.
+Scores reviewed and agreed by the owner on 20 Dec 2026.
 
 | ID | Risk | L | I | Rating | Controls in place | Treatment and planned action | Standard | Status |
 |---|---|---|---|---|---|---|---|---|
