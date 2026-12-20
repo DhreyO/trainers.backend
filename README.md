@@ -5,6 +5,44 @@ A small e-commerce store (browse trainers, view details, cart, checkout) built t
 > Backend: this repo (Node.js + Express). Frontend: React + Vite (`trainers-frontend`).
 > In-depth notes, interview Q&A and a quiz: [`LESSONS.md`](LESSONS.md)
 
+This README is also the project's **technical design document** (standard 10). It gives the context, requirements, architecture and decisions, and links to a focused document for each standard.
+
+## Design documents
+
+| Document | What it covers | Standard |
+|---|---|---|
+| [Standards map](docs/standards-map.md) | The 12 standards, their status and evidence | all |
+| [Shared-responsibility matrix](docs/shared-responsibility.md) | What AWS secures vs what I secure, per service | 1 |
+| [Architecture diagram](docs/architecture.png) | Services, network boundaries and connections | 2, 10 |
+| [Data-flow diagram](docs/data-flow.md) | Data classes, flows, encryption, who can read what | 6 |
+| [Threat model (STRIDE)](docs/threat-model.md) | Threats per trust boundary and the security requirements they lead to | 8 |
+| [Risk register](docs/risk-register.md) | 8 scored risks with controls and planned treatment | 9 |
+| [Operational resilience](docs/resilience.md) | RTO/RPO, the RDS restore test plan, restore runbook | 11 |
+| [Learning notes and build guide](LESSONS.md) | How each part works, step-by-step build, debugging method | 10 |
+
+---
+
+## Context and scope
+
+- **Purpose:** a working shop (browse, product details, cart, checkout) that shows secure, cost-aware AWS design end to end. It is a portfolio project, not a business.
+- **Users:** shoppers (anonymous, through the browser) and one admin/operator (me).
+- **Data:** a public product catalogue and internal order records. **No personal or payment data**: checkout is simulated ([data classification](docs/data-flow.md#1-data-classification)).
+- **Region:** everything runs in **eu-west-2 (London)**; only CloudFront edge caches sit elsewhere, and only for the public site.
+- **Out of scope:** real payments, user accounts, multi-region.
+
+## Requirements
+
+**Functional:** list products, show one product, add products (admin only), place an order that checks and lowers stock atomically, report health (app + DB).
+
+| Non-functional | Target | Met by |
+|---|---|---|
+| Security | One public HTTPS entry; no public DB; no secrets in code or on disk | CloudFront, SG rules, Parameter Store ([threat model](docs/threat-model.md)) |
+| Cost | Under the £10/month budget; ~$3–5 at a few hours' use a week | Stop when idle, nightly 23:00 stop, Budgets alert |
+| Availability | Demo use only: up when I start it; single AZ accepted | `aws-start.sh`, `/health`, pm2 auto-restart |
+| Recovery | RTO ≤ 20 min from stopped, ≤ 45 min from snapshot; RPO ≤ 5 min while running | [Resilience](docs/resilience.md) (snapshot-restore time is a target until the first timed restore) |
+| Correctness | No overselling under concurrent orders | DB transaction with row locks |
+| Operability | Start, stop and deploy with one command each; no SSH | `scripts/`, Session Manager |
+
 ---
 
 ## Architecture
@@ -55,6 +93,15 @@ A small e-commerce store (browse trainers, view details, cart, checkout) built t
 - **No Elastic IP:** an EIP is billed while the instance is stopped; the auto-assigned IPv4 is released (free) when stopped. The changing address is handled by `scripts/aws-start.sh`, which re-points the CloudFront origin.
 - Breaks longer than a week: **snapshot → delete → restore** with the same identifier (same endpoint).
 - CloudFront and Parameter Store standard parameters fit in the free tier; **Budgets** alert as a safety net.
+
+### Data protection
+Data is classified as public (catalogue), internal (orders, logs) or secret (DB password, admin key). Viewers use HTTPS only and the DB password is fetched over HTTPS with the instance role. Two internal hops are not yet encrypted (CloudFront → EC2, EC2 → RDS). Details: [data-flow diagram](docs/data-flow.md).
+
+### Threats and risks
+A STRIDE pass over each trust boundary is in the [threat model](docs/threat-model.md). The open items are scored in the [risk register](docs/risk-register.md); the medium ones are a weak audit trail (R5), thin backups and a hand-built single EC2 (R7), and account compromise (R8).
+
+### Resilience and operations
+RDS automated backups (7-day retention, latest manual snapshot `trainers-db-s1` on 19 Dec 2026) give point-in-time restore while running. For breaks over 7 days the plan is to snapshot, delete and restore with the same identifier, so the endpoint doesn't change; a timed restore test is still to be done. Recovery targets and the step-by-step restore are in [operational resilience](docs/resilience.md).
 
 ### Trade-offs / what I'd do for production
 | Now (demo) | Production |
