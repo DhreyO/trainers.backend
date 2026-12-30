@@ -19,6 +19,7 @@ My study guide for this project, built to practise the AWS Solutions Architect A
 | 2 Nov 2026 | Fixed pm2 auto-start and dependency vulnerabilities, production build, **S3 + CloudFront (OAC)** live over HTTPS, **EC2 locked to CloudFront only** |
 | 8 Nov 2026 | Fixed CloudFront 502 (origin typo), **DB password from Parameter Store via IAM role**, **Session Manager** working, **SSH port closed**. EC2 now has a single inbound rule (HTTP 80 from CloudFront) |
 | 8 Nov 2026 (cont.) | **Nightly auto-stop** (EventBridge Scheduler), AWS CLI on the Mac with **`aws login`**, start/stop scripts configured, **PR merged into `main`**. 🎉 Project complete |
+| 30 Dec 2026 | **Admin key moved from `.env` to Parameter Store** and replaced with a new one. Found an old copy of the app competing for port 3000, and no pm2 boot service; fixed both |
 
 ---
 
@@ -175,6 +176,10 @@ Keeps Node running after you log out and restarts it if it crashes. Two bugs we 
 1. **Three processes** (`server`, `server`, `trainers`) fighting over port 3000. The old ones won, so the new CORS code never ran. **Only one process can listen on a port.**
 2. **502 Bad Gateway after an EC2 restart:** pm2 had no saved process list and no boot service, so nothing started. Fix: `pm2 save` + `pm2 startup` (**and run the `sudo env PATH=…` line it prints**).
 
+Both came back on 30 Dec:
+- pm2 had **two apps named `trainers`**: the real one, and an old copy at `/home/ec2-user/server.js` with no admin key check, `/health` or checkout. A restart freed port 3000 and the old copy most likely took it. The clue was `Cannot GET /health`, because the real code has that route. `pm2 describe trainers` shows each app's **script path**, so you can remove only the wrong one.
+- `systemctl is-enabled pm2-ec2-user` said the service **didn't exist**, so the printed `sudo` line had not taken effect. Check that it says `enabled`, and only run `pm2 save` when `pm2 list` shows the right apps.
+
 ---
 
 ## Lesson 5: Networking and security (defence in depth)
@@ -211,7 +216,8 @@ Sits in front of the app on port 80 and forwards requests to `127.0.0.1:3000`. T
 
 ### Secrets and admin access (done 8 Nov)
 - **DB password in Parameter Store** (`/trainersdb1/dev/db-password`, SecureString). The backend fetches it at startup using the **EC2 instance role**, so there's **no password in `.env`**.
-- **IAM role = two halves:** the **trust policy** says *who* can use the role (`ec2.amazonaws.com`); the **permissions policies** say *what* it can do (`AmazonSSMManagedInstanceCore` + an inline policy for one parameter and `kms:Decrypt` only via SSM).
+- **Admin key in Parameter Store** (`/trainersdb1/dev/admin-key`, SecureString, since 30 Dec). Same idea, and a **new** key, because the old one had been on an unencrypted disk.
+- **IAM role = two halves:** the **trust policy** says *who* can use the role (`ec2.amazonaws.com`); the **permissions policies** say *what* it can do (`AmazonSSMManagedInstanceCore` + inline policies for two parameters and `kms:Decrypt` only via SSM).
 - **Session Manager** replaces SSH: no port 22, no key file, no "My IP" rule to maintain, access controlled by IAM and loggable.
 
 ### Still open (optional)
@@ -338,6 +344,8 @@ The `ec2-api` origin points at EC2's **public DNS**, which changes on every stop
 | Scheduler couldn't create its role | Console auto-create failed | Create the role in IAM: trust `scheduler.amazonaws.com`, then "Use existing role" |
 | Session Manager "Not connected", agent log: `no identity-based policy allows ssm:UpdateInstanceInformation` | `AmazonSSMManagedInstanceCore` wasn't attached to the role | Read the agent log (`/var/log/amazon/ssm/amazon-ssm-agent.log`); restart the agent after fixing (it otherwise sleeps 25 min) |
 | `502` straight after `pm2 restart` | Node was still fetching the password from Parameter Store | Wait a second and retry; startup now makes one AWS call first |
+| `Cannot GET /health` although the code has that route | An old copy of the app was answering on port 3000 | `pm2 describe <name>` shows the script path; `sudo ss -ltnp` shows which process holds the port |
+| Testing the admin key with an empty product returned `201`, not an error | `POST /products` doesn't check its input | Don't test writes on the live shop; validate input in the API, not only in the database |
 | "Edit trust policy" seemed necessary | Confused the trust policy with the permissions policy | Trust = who may assume the role; permissions = what it may do |
 
 ---
@@ -469,7 +477,7 @@ On EC2 the same day: `npm audit fix` (0 vulnerabilities), and pm2 boot start (`p
 ## Phase 10: Secrets and admin access ✅ (8 Nov)
 **Goal:** no DB password on disk; no open SSH port.
 1. **Systems Manager → Parameter Store → Create:** `/trainersdb1/dev/db-password`, Standard, **SecureString** (`alias/aws/ssm`).
-2. **IAM → Roles → Create** `trainers-ec2-role` (trusted entity EC2) + **AmazonSSMManagedInstanceCore** + inline policy `read-db-password`:
+2. **IAM → Roles → Create** `trainers-ec2-role` (trusted entity EC2) + **AmazonSSMManagedInstanceCore** + inline policy `trainers-ec2-rolePolicy`:
    ```json
    {
      "Version": "2012-10-17",
@@ -508,6 +516,19 @@ On EC2 the same day: `npm audit fix` (0 vulnerabilities), and pm2 boot start (`p
 - **Mac:** no Homebrew, so the AWS CLI came from AWS's `.pkg` installer (`jq` ships with macOS). Signed in with **`aws login`** (browser sign-in, temporary credentials, no access keys on disk).
 - Scripts run from a fresh clone at `~/trainers-backend-ops`; `scripts/aws.env` holds `EC2_ID` and `CF_DISTRIBUTION_ID` (git-ignored). Read-only test: `describe-instances` → `running`, `get-distribution` → the `d….cloudfront.net` name.
 - **Merged** PR #1 into `main` (its ~600 "changed files" were mostly old committed `node_modules` being removed).
+
+## Phase 12: Admin key in Parameter Store ✅ (30 Dec)
+**Goal:** no secret left in `.env` (risk R6).
+1. **Mac:** create a new key without showing it: `aws ssm put-parameter --region eu-west-2 --type SecureString --name /trainersdb1/dev/admin-key --value "$(openssl rand -hex 24)"`
+2. **IAM → `trainers-ec2-role`:** add a second inline policy, `read-admin-key`, allowing `ssm:GetParameter` on that parameter only. `trainers-ec2-rolePolicy` already covers `kms:Decrypt`.
+3. **EC2:** `git pull`, add `ADMIN_KEY_PARAM=/trainersdb1/dev/admin-key` to `.env`, `pm2 restart trainers`.
+4. Test the keys, then delete the `ADMIN_KEY` line from `.env` and restart.
+
+**Order matters:** create the parameter and the permission first, and delete the old key last, so there is always a working key.
+
+**Results (30 Dec) ✅**
+- The log says *"Admin key loaded from Parameter Store"*; a wrong key gets `401`; `grep -c '^ADMIN_KEY=' .env` → `0`.
+- Removed the old copy of the app from pm2, then `pm2 save` + `pm2 startup`; `systemctl is-enabled pm2-ec2-user` → `enabled`.
 
 ---
 
@@ -548,7 +569,7 @@ aws login              # only if the CLI session has expired
 | `DB_NAME` | `trainers-db1` | |
 | `PORT` | `3000` | |
 | `HOST` | `127.0.0.1` | only Nginx can reach Node |
-| `ADMIN_KEY` | random 48 hex chars | required for `POST /products` |
+| `ADMIN_KEY` *or* `ADMIN_KEY_PARAM` | secret / `/trainersdb1/dev/admin-key` | required for `POST /products`; Parameter Store preferred |
 | `CORS_ORIGIN` | `*` | only matters for local dev now |
 | `S3_BASE_URL` | images bucket URL | only for seeding an empty table |
 
@@ -589,7 +610,7 @@ npm audit
 CloudFront is the single HTTPS entry point. The default behaviour serves the React build from a private S3 bucket through OAC; `/products*`, `/orders*` and `/health` go uncached to an Express API on EC2 behind Nginx; the API uses RDS MySQL, which isn't publicly accessible. Images load straight from S3. Then trace one request (Lesson 1).
 
 **"How did you secure it?"**
-The only public entry is CloudFront. EC2 port 80 accepts only CloudFront's managed prefix list, Nginx is a reverse proxy, and Node listens on localhost only. RDS isn't public and accepts 3306 only from the EC2 security group by SG reference. The site bucket is private with OAC. At the application level: parameterised queries, an admin key on writes, rate limiting, a body limit and patched dependencies. Next: secrets in Parameter Store via an IAM role, and Session Manager instead of SSH.
+The only public entry is CloudFront. EC2 port 80 accepts only CloudFront's managed prefix list, Nginx is a reverse proxy, and Node listens on localhost only. RDS isn't public and accepts 3306 only from the EC2 security group by SG reference. The site bucket is private with OAC. At the application level: parameterised queries, an admin key on writes, rate limiting, a body limit and patched dependencies. Secrets are in Parameter Store, read through an IAM role, and Session Manager replaces SSH.
 
 **"Is the S3 site public?"**
 The website is public by definition, but the bucket is private: only my distribution can `GetObject`, and the direct S3 URL returns AccessDenied.

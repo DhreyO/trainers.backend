@@ -56,7 +56,7 @@ This README is also the project's **technical design document** (standard 10). I
                                    └─ /products*  /orders*  /health ──► EC2  (HTTP :80)
                                                                          │ Nginx :80  (only public port, CloudFront-only)
                                                                          │  └► Node/Express 127.0.0.1:3000 (pm2)
-                                                                         │ IAM role ──► SSM Parameter Store (DB password)
+                                                                         │ IAM role ──► SSM Parameter Store (DB password, admin key)
                                                                          ▼
                                                               RDS MySQL (private, 3306 from EC2 SG only)
 
@@ -83,7 +83,7 @@ This README is also the project's **technical design document** (standard 10). I
 - **Two independent locks on the app port:** no security group rule for 3000 **and** Node listens on `127.0.0.1` only.
 - **Private database:** RDS `Public access = No`; port 3306 allowed only from the EC2 security group (SG referencing, not IPs).
 - **Private site bucket:** no public bucket policy; CloudFront reads it via OAC.
-- **No secrets in code or git:** DB password in Parameter Store, fetched with the instance role (`ssm:GetParameter` + `kms:Decrypt` on one parameter).
+- **No secrets in code or git:** DB password and admin key in Parameter Store, fetched with the instance role (`ssm:GetParameter` on those two parameters + `kms:Decrypt` via SSM).
 - **App level:** parameterised SQL (no injection), admin key on `POST /products`, rate limiting (300 req / 15 min / IP), 100 KB body limit, `x-powered-by` off.
 - **Correct checkout:** a transaction with `SELECT … FOR UPDATE` row locks, so no overselling under concurrent orders.
 
@@ -95,7 +95,7 @@ This README is also the project's **technical design document** (standard 10). I
 - CloudFront and Parameter Store standard parameters fit in the free tier; **Budgets** alert as a safety net.
 
 ### Data protection
-Data is classified as public (catalogue), internal (orders, logs) or secret (DB password, admin key). Viewers use HTTPS only and the DB password is fetched over HTTPS with the instance role. Two internal hops are not yet encrypted (CloudFront → EC2, EC2 → RDS). Details: [data-flow diagram](docs/data-flow.md).
+Data is classified as public (catalogue), internal (orders, logs) or secret (DB password, admin key). Viewers use HTTPS only and both secrets are fetched over HTTPS with the instance role. Two internal hops are not yet encrypted (CloudFront → EC2, EC2 → RDS). Details: [data-flow diagram](docs/data-flow.md).
 
 ### Threats and risks
 A STRIDE pass over each trust boundary is in the [threat model](docs/threat-model.md). The open items are scored in the [risk register](docs/risk-register.md); the medium ones are a weak audit trail (R5), thin backups and a hand-built single EC2 (R7), and account compromise (R8).
