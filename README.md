@@ -134,7 +134,7 @@ RDS automated backups (7-day retention, latest manual snapshot `trainers-db-s1` 
 ```bash
 git clone <this repo> && cd trainers.backend
 npm install
-cp .env.example .env && nano .env      # RDS endpoint, user, DB_PASSWORD_PARAM, ADMIN_KEY, HOST=127.0.0.1
+cp .env.example .env && nano .env      # RDS endpoint, user, DB_PASSWORD_PARAM, ADMIN_KEY_PARAM, HOST=127.0.0.1
 pm2 start server.js --name trainers && pm2 save && pm2 startup
 sudo dnf install -y nginx
 sudo cp deploy/nginx-trainers.conf /etc/nginx/conf.d/trainers.conf
@@ -196,7 +196,10 @@ IAM → Roles → Create role → AWS service **EC2** → attach **AmazonSSMMana
   "Version": "2012-10-17",
   "Statement": [
     { "Effect": "Allow", "Action": "ssm:GetParameter",
-      "Resource": "arn:aws:ssm:eu-west-2:<ACCOUNT_ID>:parameter/trainersdb1/dev/db-password" },
+      "Resource": [
+        "arn:aws:ssm:eu-west-2:<ACCOUNT_ID>:parameter/trainersdb1/dev/db-password",
+        "arn:aws:ssm:eu-west-2:<ACCOUNT_ID>:parameter/trainersdb1/dev/admin-key"
+      ] },
     { "Effect": "Allow", "Action": "kms:Decrypt",
       "Resource": "*",
       "Condition": { "StringEquals": { "kms:ViaService": "ssm.eu-west-2.amazonaws.com" } } }
@@ -208,9 +211,16 @@ EC2 → instance → Actions → Security → **Modify IAM role** → select it.
 ### 5. Session Manager instead of SSH
 With the role attached (and the SSM agent, pre-installed on Amazon Linux): EC2 → instance → **Connect → Session Manager**. Once it works, delete the SSH rule.
 
-### 6. DB password in Parameter Store
-Systems Manager → Parameter Store → Create: name `/trainersdb1/dev/db-password`, type **SecureString**, value = DB password.
+### 6. Secrets in Parameter Store
+**DB password:** Systems Manager → Parameter Store → Create: name `/trainersdb1/dev/db-password`, type **SecureString**, value = DB password.
 On EC2, in `.env`: remove `DB_PASSWORD`, add `DB_PASSWORD_PARAM=/trainersdb1/dev/db-password` and `AWS_REGION=eu-west-2` → `pm2 restart trainers --update-env`. The log shows *"DB password loaded from Parameter Store"*.
+
+**Admin key:** create it from your Mac with a random value that is never shown on screen or saved to a file:
+```bash
+aws ssm put-parameter --region eu-west-2 --type SecureString \
+  --name /trainersdb1/dev/admin-key --value "$(openssl rand -hex 24)"
+```
+On EC2, in `.env`: add `ADMIN_KEY_PARAM=/trainersdb1/dev/admin-key` → `pm2 restart trainers`. When the log shows *"Admin key loaded from Parameter Store"*, remove the `ADMIN_KEY` line. If the key can't be read, the shop still runs but `POST /products` returns 401.
 
 ### 7. Cost guardrails
 - **Budgets:** monthly cost budget $10, alert at 80%.

@@ -1,4 +1,5 @@
 require('dotenv').config({ quiet: true });
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const mysql = require('mysql2/promise');
@@ -17,9 +18,16 @@ app.use(express.json({ limit: '100kb' }));
 // Basic abuse protection: 300 requests per 15 minutes per IP
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300 }));
 
-// Only allow admin actions when the request carries ADMIN_KEY
+// Constant-time comparison, so response times reveal nothing about the key.
+// Hashing first gives both sides the same length, which timingSafeEqual requires.
+const sha256 = value => crypto.createHash('sha256').update(value).digest();
+const safeEqual = (a, b) => crypto.timingSafeEqual(sha256(a), sha256(b));
+
+// Only allow admin actions when the request carries the admin key.
+// No key loaded means every admin request is rejected.
+let adminKey;
 const requireAdmin = (req, res, next) => {
-  if (!process.env.ADMIN_KEY || req.get('x-admin-key') !== process.env.ADMIN_KEY) {
+  if (!adminKey || !safeEqual(req.get('x-admin-key') || '', adminKey)) {
     return res.status(401).json({ message: "Unauthorized" });
   }
   next();
@@ -28,18 +36,40 @@ const requireAdmin = (req, res, next) => {
 // RDS (MySQL) connection — set these on EC2, never in the frontend
 let db;
 
-// DB password: from SSM Parameter Store (SecureString, read via the EC2 IAM role)
-// when DB_PASSWORD_PARAM is set, otherwise from DB_PASSWORD in .env
-async function getDbPassword() {
-  if (!process.env.DB_PASSWORD_PARAM) return process.env.DB_PASSWORD;
+// Read one SecureString from SSM Parameter Store, using the EC2 IAM role
+async function getParameter(name) {
   const { SSMClient, GetParameterCommand } = require('@aws-sdk/client-ssm');
   const ssm = new SSMClient({ region: process.env.AWS_REGION || 'eu-west-2' });
   const { Parameter } = await ssm.send(new GetParameterCommand({
-    Name: process.env.DB_PASSWORD_PARAM,
+    Name: name,
     WithDecryption: true
   }));
-  console.log(`DB password loaded from Parameter Store (${process.env.DB_PASSWORD_PARAM})`);
   return Parameter.Value;
+}
+
+// DB password: from Parameter Store when DB_PASSWORD_PARAM is set,
+// otherwise from DB_PASSWORD in .env
+async function getDbPassword() {
+  if (!process.env.DB_PASSWORD_PARAM) return process.env.DB_PASSWORD;
+  const password = await getParameter(process.env.DB_PASSWORD_PARAM);
+  console.log(`DB password loaded from Parameter Store (${process.env.DB_PASSWORD_PARAM})`);
+  return password;
+}
+
+// Admin key: from Parameter Store when ADMIN_KEY_PARAM is set, otherwise from ADMIN_KEY in .env.
+// If the read fails, the shop still starts but admin requests are rejected.
+async function loadAdminKey() {
+  const name = process.env.ADMIN_KEY_PARAM;
+  if (!name) {
+    adminKey = process.env.ADMIN_KEY;
+    return;
+  }
+  try {
+    adminKey = (await getParameter(name)).trim();
+    console.log(`Admin key loaded from Parameter Store (${name})`);
+  } catch (err) {
+    console.error(`Admin key not loaded from Parameter Store (${name}), admin requests will be rejected:`, err.message);
+  }
 }
 
 async function createPool() {
@@ -196,6 +226,7 @@ const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 createPool()
   .then(initDb)
+  .then(loadAdminKey)
   .then(() => app.listen(PORT, HOST, () => console.log(`Server running on ${HOST}:${PORT}`)))
   .catch(err => {
     console.error('Startup failed (RDS or Parameter Store):', err.message);
