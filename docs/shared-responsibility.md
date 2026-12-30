@@ -26,7 +26,7 @@ How the split falls depends on the service model:
 | Runtime and middleware (Node, Nginx, MySQL engine) | **Me** (Node version, Nginx config, pm2) | Shared: AWS patches; I choose the version (e.g. 8.0 → 8.4) | AWS | AWS | AWS |
 | Application code | **Me** (`server.js`, SQL injection protection, rate limiting, admin key) | n/a | n/a | n/a | n/a |
 | Network access rules | **Me** (security group: port 80 from the CloudFront prefix list only) | **Me** (3306 from the EC2 security group only, `Public access = No`) | **Me** (Block Public Access on the site bucket, OAC policy) | **Me** (behaviours, HTTPS redirect, origins) | **Me** (IAM policy) |
-| Identity and access (IAM) | **Me** (instance role, Session Manager instead of SSH) | **Me** (DB users, master password) | **Me** (bucket policies) | **Me** (who can edit the distribution) | **Me** (only the EC2 role can read one parameter) |
+| Identity and access (IAM) | **Me** (instance role, Session Manager instead of SSH) | **Me** (DB users, master password) | **Me** (bucket policies) | **Me** (who can edit the distribution) | **Me** (the EC2 role can read only two parameters) |
 | Encryption in transit | **Me** (HTTP from CloudFront today; see gaps) | **Me** (TLS from the app to RDS; see gaps) | AWS provides HTTPS; I choose to require it | **Me** (redirect HTTP → HTTPS for viewers) | AWS (HTTPS API) |
 | Encryption at rest | **Me** (EBS root volume: not encrypted ⚠) | **Me** (RDS encryption: enabled ✅) | Shared: AWS encrypts by default (SSE-S3) | n/a | Shared: AWS KMS; I choose SecureString |
 | Backups and recovery | **Me** (no AMI/EBS snapshots yet) | Shared: AWS runs automated backups; I set retention (7 days) and test restores | Shared: AWS durability; I decide on versioning | n/a | AWS |
