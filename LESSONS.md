@@ -19,7 +19,7 @@ My study guide for this project, built to practise the AWS Solutions Architect A
 | 2 Nov 2026 | Fixed pm2 auto-start and dependency vulnerabilities, production build, **S3 + CloudFront (OAC)** live over HTTPS, **EC2 locked to CloudFront only** |
 | 8 Nov 2026 | Fixed CloudFront 502 (origin typo), **DB password from Parameter Store via IAM role**, **Session Manager** working, **SSH port closed**. EC2 now has a single inbound rule (HTTP 80 from CloudFront) |
 | 8 Nov 2026 (cont.) | **Nightly auto-stop** (EventBridge Scheduler), AWS CLI on the Mac with **`aws login`**, start/stop scripts configured, **PR merged into `main`**. 🎉 Project complete |
-| 30 Dec 2026 | **Admin key moved from `.env` to Parameter Store** and replaced with a new one. Found an old copy of the app competing for port 3000, and no pm2 boot service; fixed both |
+| 30 Dec 2026 | **Admin key moved from `.env` to Parameter Store** and replaced with a new one. Found an old copy of the app competing for port 3000, and no pm2 boot service; fixed both. **Changed the DB password** after finding it in old files |
 
 ---
 
@@ -346,6 +346,7 @@ The `ec2-api` origin points at EC2's **public DNS**, which changes on every stop
 | `502` straight after `pm2 restart` | Node was still fetching the password from Parameter Store | Wait a second and retry; startup now makes one AWS call first |
 | `Cannot GET /health` although the code has that route | An old copy of the app was answering on port 3000 | `pm2 describe <name>` shows the script path; `sudo ss -ltnp` shows which process holds the port |
 | Testing the admin key with an empty product returned `201`, not an error | `POST /products` doesn't check its input | Don't test writes on the live shop; validate input in the API, not only in the database |
+| The DB password was still on disk after moving to Parameter Store | It was hard-coded in an old `~/server.js` and typed into commands saved in `~/.bash_history` | Moving a secret doesn't remove old copies. Search the whole home folder, **change the password** (deleting a leaked secret isn't enough), then delete the copies. Never type a secret into a command |
 | "Edit trust policy" seemed necessary | Confused the trust policy with the permissions policy | Trust = who may assume the role; permissions = what it may do |
 
 ---
@@ -529,6 +530,7 @@ On EC2 the same day: `npm audit fix` (0 vulnerabilities), and pm2 boot start (`p
 **Results (30 Dec) ✅**
 - The log says *"Admin key loaded from Parameter Store"*; a wrong key gets `401`; `grep -c '^ADMIN_KEY=' .env` → `0`.
 - Removed the old copy of the app from pm2, then `pm2 save` + `pm2 startup`; `systemctl is-enabled pm2-ec2-user` → `enabled`.
+- Searched the home folder for secrets and found the DB password in `~/server.js` and `~/.bash_history`. Set a new one in RDS and Parameter Store, restarted (`/health` → db ok), then removed the old copies.
 
 ---
 
