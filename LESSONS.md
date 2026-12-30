@@ -177,7 +177,7 @@ Keeps Node running after you log out and restarts it if it crashes. Two bugs we 
 2. **502 Bad Gateway after an EC2 restart:** pm2 had no saved process list and no boot service, so nothing started. Fix: `pm2 save` + `pm2 startup` (**and run the `sudo env PATH=…` line it prints**).
 
 Both came back on 30 Dec:
-- pm2 had **two apps named `trainers`**: the real one, and an old copy at `/home/ec2-user/server.js` with no admin key check, `/health` or checkout. A restart freed port 3000 and the old copy most likely took it. The clue was `Cannot GET /health`, because the real code has that route. `pm2 describe trainers` shows each app's **script path**, so you can remove only the wrong one.
+- pm2 had **two apps named `trainers`**: the real one, and an old copy at `/home/ec2-user/server.js` without the `/health` route. A restart freed port 3000 and the old copy most likely took it. The clue was `Cannot GET /health`, because the real code has that route. `pm2 describe trainers` shows each app's **script path**, so you can remove only the wrong one.
 - `systemctl is-enabled pm2-ec2-user` said the service **didn't exist**, so the printed `sudo` line had not taken effect. Check that it says `enabled`, and only run `pm2 save` when `pm2 list` shows the right apps.
 
 ---
